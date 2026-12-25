@@ -53,17 +53,14 @@ DEVICE_DETAILS_URL = (
 class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
     VERSION = 13
     MINOR_VERSION = 25
-    device = None
-    data = {}
-
-    __qr_code: str | None = None
-    __cloud_devices: dict[str, Any] = {}
-    __discovered_device: dict[str, Any] | None = None
-
     def __init__(self) -> None:
         """Initialize the config flow."""
         self.cloud = None
-
+        self.device = None
+        self.data = {}
+        self.__qr_code: str | None = None
+        self.__cloud_devices: dict[str, Any] = {}
+        self.__discovered_device: dict[str, Any] | None = None
     def init_cloud(self):
         if self.cloud is None:
             self.cloud = Cloud(self.hass)
