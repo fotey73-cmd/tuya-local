@@ -9,8 +9,7 @@ from datetime import datetime
 from fnmatch import fnmatch
 from numbers import Number
 from os import scandir
-from os.path import dirname, exists, join, splitext
-
+from os.path import dirname, exists, isdir, join, splitext
 from homeassistant.util import slugify
 from homeassistant.util.yaml import load_yaml
 
@@ -95,6 +94,32 @@ def to_signed(val, bits):
     return val
 
 
+_USER_CONFIG_DIR: str | None = None
+
+
+def set_user_config_dir(path: str | None) -> None:
+    """Optionally override the directory for user-supplied device configs."""
+    global _USER_CONFIG_DIR
+    _USER_CONFIG_DIR = path
+
+
+def _get_user_config_dir() -> str:
+    """Return the directory path for user-supplied device configs."""
+    if _USER_CONFIG_DIR is not None:
+        return _USER_CONFIG_DIR
+    builtin_dir = dirname(config_dir.__file__)
+    ha_config_dir = dirname(dirname(dirname(builtin_dir)))
+    return join(ha_config_dir, "tuya_local", "user_devices")
+
+
+def _resolve_config_path(fname: str) -> str:
+    """Resolve config filename, preferring user_devices over built-in devices."""
+    user_path = join(_get_user_config_dir(), fname)
+    if exists(user_path):
+        return user_path
+    return join(dirname(config_dir.__file__), fname)
+
+
 class TuyaDeviceConfig:
     """Representation of a device config for Tuya Local devices."""
 
@@ -102,12 +127,10 @@ class TuyaDeviceConfig:
         """Initialize the device config.
         Args:
             fname (string): The filename of the yaml config to load."""
-        _CONFIG_DIR = dirname(config_dir.__file__)
         self._fname = fname
-        filename = join(_CONFIG_DIR, fname)
+        filename = _resolve_config_path(fname)
         self._config = load_yaml(filename)
-        _LOGGER.debug("Loaded device config %s", fname)
-
+        _LOGGER.debug("Loaded device config %s from %s", fname, filename)
     @property
     def name(self):
         """Return the friendly name for this device."""
@@ -1186,12 +1209,31 @@ class TuyaDpsConfig:
 
 
 def available_configs():
-    """List the available config files."""
-    _CONFIG_DIR = dirname(config_dir.__file__)
+    """List the available config files, preferring user_devices overrides."""
+    seen = set()
+    user_dir = _get_user_config_dir()
+    if isdir(user_dir):
+        try:
+            with scandir(user_dir) as entries:
+                for direntry in entries:
+                    if direntry.is_file() and fnmatch(direntry.name, "*.yaml"):
+                        seen.add(direntry.name)
+                        yield direntry.name
+        except OSError as err:
+            _LOGGER.warning(
+                "Unable to read user_devices directory %s: %s",
+                user_dir,
+                err,
+            )
 
-    with scandir(_CONFIG_DIR) as entries:
+    builtin_dir = dirname(config_dir.__file__)
+    with scandir(builtin_dir) as entries:
         for direntry in entries:
-            if direntry.is_file() and fnmatch(direntry.name, "*.yaml"):
+            if (
+                direntry.is_file()
+                and fnmatch(direntry.name, "*.yaml")
+                and direntry.name not in seen
+            ):
                 yield direntry.name
 
 
@@ -1199,26 +1241,24 @@ def possible_matches(dps, product_ids=None):
     """Return possible matching configs for a given set of
     dps values and product_ids."""
     for cfg in available_configs():
-        parsed = TuyaDeviceConfig(cfg)
         try:
+            parsed = TuyaDeviceConfig(cfg)
             if parsed.matches(dps, product_ids):
                 yield parsed
-        except TypeError:
-            _LOGGER.error("Parse error in %s", cfg)
+        except Exception as err:
+            _LOGGER.error("Parse error in %s: %s", cfg, err)
 
 
 def get_config(conf_type):
     """
     Return a config to use with config_type.
     """
-    _CONFIG_DIR = dirname(config_dir.__file__)
     fname = conf_type + ".yaml"
-    fpath = join(_CONFIG_DIR, fname)
+    fpath = _resolve_config_path(fname)
     if exists(fpath):
         return TuyaDeviceConfig(fname)
     else:
         return config_for_legacy_use(conf_type)
-
 
 def config_for_legacy_use(conf_type):
     """
