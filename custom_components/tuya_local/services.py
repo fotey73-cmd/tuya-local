@@ -74,7 +74,7 @@ async def async_handle_send_ir_command(entity, call: ServiceCall):
         )
         at_least_one_sent = True
 
-        if at_least_one_sent:
-            entity._flag_storage.async_delay_save(
-                lambda: entity._flags, FLAG_SAVE_DELAY
-            )
+    if at_least_one_sent:
+        entity._flag_storage.async_delay_save(
+            lambda: entity._flags, FLAG_SAVE_DELAY
+        )
