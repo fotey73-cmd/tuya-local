@@ -98,7 +98,7 @@ def redact_entity(
     # Context is not useful information
     redacted.pop("context", None)
     # Redact entity_picture in case it is sensitive
-    if "entity_picture" in redacted.get("attributes"):
+    if "entity_picture" in (redacted.get("attributes") or {}):
         redacted["attributes"] = {
             **redacted["attributes"],
             "entity_picture": REDACTED,
