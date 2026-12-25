@@ -205,8 +205,8 @@ class Cloud:
         if response.get("result"):
             response = response["result"]
         transform = []
-        for entry in response.get("dpStatusRelationDTOS"):
-            if entry["supportLocal"]:
+        for entry in response.get("dpStatusRelationDTOS") or []:
+            if entry.get("supportLocal"):
                 transform.append(
                     {
                         "id": entry["dpId"],
